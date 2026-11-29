@@ -206,3 +206,157 @@ Les limites de couverture SQL et certains comportements restant à examiner ont 
 **Préservés :**
 - `compose.yaml`
 - `application.properties`
+
+## Changement : notification SMS à la publication d'une note
+
+### Échange 1 — Cadrage et décisions de conception
+
+**Demande :**
+Ajouter une notification par SMS à la publication d'une note, en plus de l'e-mail existant, sur la branche `feature/C2-notification`, sans réécriture ni décision technique prise à la place du développeur.
+
+**Proposition de l'IA :**
+La vérification de l'état Git a confirmé la branche `feature/C2-notification`, créée depuis le commit C1 `db343c0`, avec les adaptations locales `compose.yaml` et `application.properties` préservées hors versionnement.
+
+Deux conceptions ont été étudiées :
+- Une classe unique assurant à la fois le formatage et l'affichage du SMS.
+- Une interface `SmsSender` associée à une implémentation simulée.
+
+**Décision :**
+Retenir l'abstraction `SmsSender` et l'implémentation `LogSmsSender`.
+
+Conserver le bloc e-mail strictement inchangé et ajouter le SMS après lui dans `SubmissionController.grade`.
+
+Formater la note dans le SMS avec une virgule décimale (`grade.toPlainString().replace('.', ',')`), conformément au format demandé par le client.
+
+Ignorer l'envoi et journaliser un message lorsque le numéro de téléphone est absent, sans empêcher la publication de la note.
+
+**Pourquoi :**
+L'interface sépare le contrat d'envoi de son implémentation : changer de fournisseur de SMS ne touche pas au code de notation.
+
+Le formatage en virgule répond au format de note demandé par le client pour le SMS.
+
+Un numéro absent n'est pas une erreur de notation : la note doit être publiée dans tous les cas.
+
+**Vérification :**
+Lecture de `SubmissionController.grade` pour confirmer que le bloc e-mail n'est pas modifié, et sélection du format de note à virgule.
+
+### Échange 2 — Implémentation de l'envoi SMS
+
+**Demande :**
+Implémenter l'envoi simulé du SMS et son câblage dans la publication de note.
+
+**Proposition de l'IA :**
+Créer :
+- `src/main/java/hei/school/SmsSender.java` : interface avec la méthode `void send(String phone, String message)`.
+- `src/main/java/hei/school/LogSmsSender.java` : implémentation `@Component` affichant `[SMS] <numéro> : <message>`.
+
+Dans `SubmissionController` :
+- injecter `SmsSender` ;
+- appeler `smsSender.send(...)` après le bloc e-mail, avec un `try/catch` ciblé sur `RuntimeException` autour de cet appel uniquement.
+
+Deux options d'affichage ont été démontrées : `System.out.println`, qui produit la sortie exacte `[SMS] …`, et SLF4J, qui ajoute un préfixe de logger.
+
+**Décision :**
+Retenir `System.out.println` pour `LogSmsSender`.
+
+Découper le `try/catch` autour de l'appel SMS seul : une exception de SMS ne doit jamais interrompre la publication de la note, et le bloc e-mail reste protégé par sa gestion existante.
+
+**Pourquoi :**
+La sortie simulée doit correspondre au format `[SMS] <numéro> : <message>` attendu pour la démonstration ; le préfixe de logger modifierait ce format.
+
+Le `try/catch` ciblé garantit qu'un échec d'envoi laisse la note publiée et l'e-mail envoyé.
+
+**Vérification :**
+`mvn compile` : BUILD SUCCESS après l'étape 1 comme après l'étape 2.
+
+### Échange 3 — Stratégie de tests
+
+**Demande :**
+Couvrir le nouveau comportement par des tests automatisés.
+
+**Proposition de l'IA :**
+Trois scénarios ont été retenus dans `src/test/java/hei/school/SmsNotificationTest.java` :
+1. Le SMS est envoyé avec le numéro de l'étudiant et la note.
+2. Un échec du SMS n'empêche pas la publication de la note.
+3. Un numéro absent supprime l'envoi du SMS mais publie quand même la note.
+
+**Décision :**
+Utiliser `ReflectionTestUtils` et Mockito pour injecter un `SmsSender` mocké dans `SubmissionController`, comme pour `JdbcTemplate` et `JavaMailSender` dans les tests de C1.
+
+Ne pas couvrir par les tests l'envoi réel d'un SMS : il n'existe pas de fournisseur réel dans le projet.
+
+**Pourquoi :**
+Ces trois scénarios couvrent le comportement normal, la tolérance aux pannes et l'absence de numéro, qui sont les trois issues possibles de l'appel.
+
+**Vérification :**
+`mvn test -Dtest=SmsNotificationTest` : 3 tests exécutés, 0 échec, 0 erreur.
+
+### Échange 4 — Validation et vérifications manuelles
+
+**Demande :**
+Valider l'ensemble de C2 et contrôler le comportement réel avec l'application lancée.
+
+**Proposition de l'IA :**
+Exécuter la suite complète et un scénario manuel sur l'environnement local (PostgreSQL port 5433, Mailpit).
+
+**Décision :**
+Effectuer les tests automatisés, le packaging et le scénario manuel sur l'environnement local, puis restaurer les données de démonstration.
+
+**Vérification :**
+
+**Tests automatisés :**
+- `mvn test` : 14 tests exécutés, 0 échec, 0 erreur.
+  - `GradeCalculatorTest` : 9 tests (C1).
+  - `GradeConsistencyTest` : 2 tests (C1).
+  - `SmsNotificationTest` : 3 tests (C2).
+- `mvn package` : BUILD SUCCESS, JAR `kilasy-1.3.0.jar` généré.
+
+**Vérifications manuelles :**
+- Clara, soumission 3 : sortie `[SMS] +261 34 00 000 03 : Votre note pour « Tri à bulles » est disponible : 11,2/20.` et e-mail reçu dans Mailpit (`clara@etu.kilasy.test`, note `11.2/20.`) : l'e-mail de C1 est intact.
+- Felix, soumission 12 : numéro NULL → log `Aucun numéro de SMS pour Felix, SMS ignoré`, une seule ligne `[SMS]` dans la sortie, e-mail reçu.
+- Restauration et revérification des données de démonstration, puis arrêt de l'application.
+
+### Échange 5 — Revue technique et limites
+
+**Demande :**
+Examiner les résultats de C2, identifier les limites des preuves et les points de vigilance.
+
+**Analyse de l'IA :**
+
+Limites documentées pour C2 :
+- La panne SMS est simulée avec Mockito, pas provoquée dans l'application réelle.
+- `JdbcTemplate` est mocké : les tests vérifient l'appel à `update()`, pas la persistance PostgreSQL.
+- Les requêtes SQL ne sont pas vérifiées par des tests automatisés.
+- Le format exact de la sortie console `[SMS]` est vérifié manuellement, pas par un test automatisé.
+- Aucun fournisseur SMS réel n'a été testé.
+- L'ambiguïté d'injection Spring : si plusieurs beans `SmsSender` coexistent, l'injection par type devient ambiguë et une sélection explicite est requise (`@Primary`, `@Qualifier` ou profil). L'ajout d'une classe `@Component` ne suffit pas toujours à garantir l'injection voulue.
+
+**Décision :**
+Conserver ces éléments comme limites documentées de C2, sans entreprendre de refactorisation ou de correction supplémentaire hors périmètre.
+
+Les adaptations locales de `compose.yaml` et `application.properties` sont préservées.
+
+**Vérification :**
+Lecture du code produit et des sorties de tests et de l'application.
+
+### Bilan de C2
+
+La notification par SMS a été ajoutée à la publication d'une note, en plus de l'e-mail existant, via l'abstraction `SmsSender` et son implémentation simulée `LogSmsSender`.
+
+Un échec d'envoi ou un numéro absent ne compromet jamais la publication de la note ni l'e-mail.
+
+Les 14 tests passent et les vérifications manuelles confirment le format du SMS et le maintien de l'e-mail.
+
+### Fichiers modifiés (C2)
+
+**Nouveau :**
+- `SmsSender.java`
+- `LogSmsSender.java`
+- `SmsNotificationTest.java`
+
+**Modifié :**
+- `SubmissionController.java`
+
+**Fichiers locaux préservés (non modifiés par C2) :**
+- `compose.yaml`
+- `application.properties`

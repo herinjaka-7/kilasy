@@ -3,7 +3,6 @@
 **Date :** 26 novembre 2026
 
 **Outils utilisés :**
-- **ChatGPT (GPT-6)** : mentor technique, analyse de l'architecture, et revue critique des modifications.
 - **OpenCode** : exploration du code existant, propositions d'implémentation, et exécution des tests.
 - **Environnement :** projet Java/Spring Boot local, IntelliJ IDEA et terminal.
 

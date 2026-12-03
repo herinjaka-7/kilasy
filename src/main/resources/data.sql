@@ -17,6 +17,9 @@ INSERT INTO exercise (id, teacher_id, title, description, max_points, deadline) 
 INSERT INTO exercise (id, teacher_id, title, description, max_points, deadline) VALUES (4, 2, 'API REST de réservation', 'Exposer une API REST de réservation de terrains de sport.', 20, '2027-01-15') ON CONFLICT (id) DO NOTHING;
 INSERT INTO exercise (id, teacher_id, title, description, max_points, deadline) VALUES (5, 1, 'FizzBuzz piloté par les tests', 'Écrire FizzBuzz en commençant par les tests.', 20, '2027-02-01') ON CONFLICT (id) DO NOTHING;
 
+-- Timed exercise demo (no deadline, 30 minutes from the start)
+INSERT INTO exercise (id, teacher_id, title, description, max_points, deadline, duration_minutes) VALUES (6, 1, 'Exercice minuté — chronomètre', 'Démonstration du minuteur : l''étudiant dispose de 30 minutes à partir de l''ouverture.', 20, NULL, 30) ON CONFLICT (id) DO NOTHING;
+
 -- Submissions: Bubble sort (deadline 10/11, max 20)
 INSERT INTO submission (id, exercise_id, student_id, content, submitted_at, raw_points, feedback, graded_at) VALUES (1, 1, 1, 'public class BubbleSort { /* ... */ }', '2026-11-09 18:00:00', 16, 'Correct, pense à arrêter la boucle quand le tableau est trié.', '2026-11-20 09:00:00') ON CONFLICT (exercise_id, student_id) DO NOTHING;
 INSERT INTO submission (id, exercise_id, student_id, content, submitted_at, raw_points, feedback, graded_at) VALUES (2, 1, 2, 'public class BubbleSort { /* ... */ }', '2026-11-11 02:00:00', 16, 'Bon travail.', '2026-11-20 09:05:00') ON CONFLICT (exercise_id, student_id) DO NOTHING;
